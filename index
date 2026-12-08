@@ -1,0 +1,217 @@
+const CLASS_SHEETS = [
+  "7A", "7B",
+  "8A", "8B",
+  "9A", "9B",
+  "10 RPL", "10 DKV",
+  "11 RPL", "11 DKV"
+];
+
+const LOG_SHEET_NAME = "Log_Progres_IDN_Book";
+const RULES_SHEET_NAME = "Ketentuan Buku";
+const MAX_WEEKS = 40;
+const TARGET_BOOK_PAGES = 100;
+
+function doGet() {
+  return HtmlService.createTemplateFromFile("Index")
+    .evaluate()
+    .setTitle("IDN Book Monitoring — 26/27")
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+    .addMetaTag("viewport", "width=device-width, initial-scale=1");
+}
+
+function getSpreadsheet() {
+  return SpreadsheetApp.getActiveSpreadsheet();
+}
+
+function ensureLogSheet(ss) {
+  let sheet = ss.getSheetByName(LOG_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(LOG_SHEET_NAME);
+    sheet.appendRow([
+      "Timestamp",
+      "Kelas",
+      "Nama Siswi",
+      "Pekan Ke-",
+      "Halaman Terakhir",
+      "Link Buku / Dokumen",
+      "Catatan"
+    ]);
+  }
+  return sheet;
+}
+
+/**
+ * Membaca target kumulatif halaman per pekan dari tab "Ketentuan Buku" jika tersedia.
+ * Fallback otomatis: 3 halaman/pekan hingga maksimal 100 halaman.
+ */
+function getWeekTargets(ss) {
+  const targets = {};
+  for (let w = 1; w <= MAX_WEEKS; w++) {
+    targets[w] = Math.min(TARGET_BOOK_PAGES, w * 3);
+  }
+
+  const rulesSheet = ss.getSheetByName(RULES_SHEET_NAME);
+  if (!rulesSheet) return targets;
+
+  const data = rulesSheet.getDataRange().getValues();
+  for (let r = 0; r < data.length; r++) {
+    const colA = String(data[r][0] || "").trim();
+    const colB = Number(data[r][1]);
+    const weekMatch = colA.match(/^(?:pekan|minggu|week)?\s*(\d{1,2})$/i);
+    if (weekMatch && !isNaN(colB) && colB >= 0) {
+      const weekNum = Number(weekMatch[1]);
+      if (weekNum >= 1 && weekNum <= MAX_WEEKS) {
+        targets[weekNum] = colB;
+      }
+    }
+  }
+  return targets;
+}
+
+/**
+ * Mencari kolom awal data mingguan pada tab kelas (menghindari kolom No/Nama/Judul/Link).
+ */
+function detectWeekStartColumn(sheet) {
+  const lastCol = Math.max(sheet.getLastColumn(), 10);
+  const scanRows = Math.min(sheet.getLastRow() || 6, 8);
+  const headers = sheet.getRange(1, 1, scanRows, lastCol).getValues();
+
+  for (let r = 0; r < headers.length; r++) {
+    for (let c = 0; c < headers[r].length; c++) {
+      const cell = String(headers[r][c] || "").trim();
+      if (/^(?:pekan|minggu|w)\s*1$/i.test(cell) || cell === "1") {
+        return c + 1;
+      }
+    }
+  }
+  // Default aman setelah kolom identitas/judul/link
+  return 6;
+}
+
+/**
+ * Mengambil daftar kelas dan nama siswi untuk dropdown dinamis di form.
+ */
+function getStudentsByClass() {
+  const ss = getSpreadsheet();
+  const map = {};
+
+  CLASS_SHEETS.forEach((className) => {
+    const sheet = ss.getSheetByName(className);
+    if (!sheet) {
+      map[className] = [];
+      return;
+    }
+    const lastRow = sheet.getLastRow();
+    const names = [];
+    if (lastRow >= 2) {
+      const weekStartCol = detectWeekStartColumn(sheet);
+      const nameCol = Math.min(2, Math.max(1, weekStartCol - 1));
+      const vals = sheet.getRange(2, nameCol, lastRow - 1, 1).getValues();
+      vals.forEach((row) => {
+        const name = String(row[0] || "").trim();
+        if (name && !/^(nama|no|total|target|rata)/i.test(name)) {
+          names.push(name);
+        }
+      });
+    }
+    map[className] = names;
+  });
+
+  return map;
+}
+
+/**
+ * Menyimpan input progres mingguan siswi ke tab Log & memperbarui sel pekan di tab kelas.
+ */
+function submitProgress(payload) {
+  const kelas = String(payload.kelas || "").trim();
+  const nama = String(payload.nama || "").trim();
+  const pekan = Number(payload.pekan);
+  const halaman = Number(payload.halaman);
+  const linkDokumen = String(payload.linkDokumen || "").trim();
+  const catatan = String(payload.catatan || "").trim();
+
+  if (!kelas || !nama || isNaN(pekan) || pekan < 1 || pekan > MAX_WEEKS || isNaN(halaman) || halaman < 0 || halaman > TARGET_BOOK_PAGES) {
+    throw new Error("Data input belum lengkap atau di luar rentang valid (Pekan 1-40, Halaman 0-100).");
+  }
+
+  const ss = getSpreadsheet();
+  const logSheet = ensureLogSheet(ss);
+  const now = new Date();
+
+  logSheet.appendRow([
+    now,
+    kelas,
+    nama,
+    pekan,
+    halaman,
+    linkDokumen,
+    catatan
+  ]);
+
+  const classSheet = ss.getSheetByName(kelas);
+  let updatedClassSheet = false;
+
+  if (classSheet && classSheet.getLastRow() >= 2) {
+    const lastRow = classSheet.getLastRow();
+    const weekStartCol = detectWeekStartColumn(classSheet);
+    const nameCol = Math.min(2, Math.max(1, weekStartCol - 1));
+    const names = classSheet.getRange(2, nameCol, lastRow - 1, 1).getValues();
+
+    let targetRow = -1;
+    for (let i = 0; i < names.length; i++) {
+      if (String(names[i][0] || "").trim().toLowerCase() === nama.toLowerCase()) {
+        targetRow = i + 2;
+        break;
+      }
+    }
+
+    if (targetRow !== -1) {
+      const targetCol = weekStartCol + (pekan - 1);
+      if (targetCol > classSheet.getMaxColumns()) {
+        classSheet.insertColumnsAfter(classSheet.getMaxColumns(), targetCol - classSheet.getMaxColumns());
+      }
+      classSheet.getRange(targetRow, targetCol).setValue(halaman);
+      updatedClassSheet = true;
+    }
+  }
+
+  const targets = getWeekTargets(ss);
+  const targetPekan = targets[pekan];
+  const selisih = halaman - targetPekan;
+
+  return {
+    ok: true,
+    nama,
+    kelas,
+    pekan,
+    halaman,
+    targetPekan,
+    selisih,
+    updatedClassSheet,
+    timestamp: Utilities.formatDate(now, Session.getScriptTimeZone() || "Asia/Jakarta", "dd/MM/yyyy HH:mm")
+  };
+}
+
+/**
+ * Mengambil data rekap seluruh kelas untuk halaman Dashboard Monitoring.
+ */
+function getDashboardData(activeWeek) {
+  const ss = getSpreadsheet();
+  const targets = getWeekTargets(ss);
+  const weekNum = Math.min(MAX_WEEKS, Math.max(1, Number(activeWeek) || 1));
+  const currentTarget = targets[weekNum];
+
+  const students = [];
+  const classSummary = {};
+
+  CLASS_SHEETS.forEach((className) => {
+    const jenjang = className.startsWith("7") || className.startsWith("8") || className.startsWith("9")
+      ? "SMP"
+      : "SMK";
+
+    classSummary[className] = {
+      kelas: className,
+Ini rencana saya. Kabari saya jika ada perubahan.
+
+http://googleusercontent.com/action_card_content/93d6deda-be75-46a0-9626-452ee536c380
