@@ -1,217 +1,719 @@
-const CLASS_SHEETS = [
-  "7A", "7B",
-  "8A", "8B",
-  "9A", "9B",
-  "10 RPL", "10 DKV",
-  "11 RPL", "11 DKV"
-];
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>IDN Book — 100 Halaman</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f7f7f5;
+      --surface: #ffffff;
+      --ink: #111315;
+      --muted: #666c75;
+      --line: #e5e7eb;
+      --idn-blue: #7ab2ee;
+      --idn-navy: #005bb5;
+      --green-bg: #dcfce7;
+      --green-fg: #166534;
+      --yellow-bg: #fef9c3;
+      --yellow-fg: #854d0e;
+      --red-bg: #fee2e2;
+      --red-fg: #991b1b;
+    }
 
-const LOG_SHEET_NAME = "Log_Progres_IDN_Book";
-const RULES_SHEET_NAME = "Ketentuan Buku";
-const MAX_WEEKS = 40;
-const TARGET_BOOK_PAGES = 100;
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
 
-function doGet() {
-  return HtmlService.createTemplateFromFile("Index")
-    .evaluate()
-    .setTitle("IDN Book Monitoring — 26/27")
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
-    .addMetaTag("viewport", "width=device-width, initial-scale=1");
-}
+    /* Top Nav */
+    .topbar {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--idn-navy);
+    }
+    .nav-links {
+      display: flex;
+      gap: 22px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .nav-links button {
+      background: none;
+      border: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      padding: 4px 0;
+    }
+    .nav-links button:hover,
+    .nav-links button.active {
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .nav-cta {
+      background: var(--ink);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 9px 16px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
 
-function getSpreadsheet() {
-  return SpreadsheetApp.getActiveSpreadsheet();
-}
+    .view { display: none; }
+    .view.active { display: block; }
 
-function ensureLogSheet(ss) {
-  let sheet = ss.getSheetByName(LOG_SHEET_NAME);
-  if (!sheet) {
-    sheet = ss.insertSheet(LOG_SHEET_NAME);
-    sheet.appendRow([
-      "Timestamp",
-      "Kelas",
-      "Nama Siswi",
-      "Pekan Ke-",
-      "Halaman Terakhir",
-      "Link Buku / Dokumen",
-      "Catatan"
-    ]);
-  }
-  return sheet;
-}
+    /* Hero Editorial */
+    .hero {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 16px 28px 56px;
+      position: relative;
+    }
+    .hero-copy {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 24px;
+    }
+    .hero-title {
+      font-family: 'Newsreader', Georgia, serif;
+      font-weight: 400;
+      font-size: clamp(40px, 6vw, 68px);
+      line-height: 1.03;
+      letter-spacing: -0.02em;
+      margin: 0 0 14px;
+    }
+    .hero-title em {
+      font-style: italic;
+    }
+    .hero-sub {
+      margin: 0 auto 22px;
+      max-width: 470px;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+    .hero-actions {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn-dark {
+      background: var(--ink);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-light {
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
 
-/**
- * Membaca target kumulatif halaman per pekan dari tab "Ketentuan Buku" jika tersedia.
- * Fallback otomatis: 3 halaman/pekan hingga maksimal 100 halaman.
- */
-function getWeekTargets(ss) {
-  const targets = {};
-  for (let w = 1; w <= MAX_WEEKS; w++) {
-    targets[w] = Math.min(TARGET_BOOK_PAGES, w * 3);
-  }
+    /* Side Floating Notes */
+    .side-note {
+      position: absolute;
+      width: 170px;
+      background: rgba(255,255,255,0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(0,0,0,0.06);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 12px 30px rgba(17,19,21,0.05);
+      font-size: 12px;
+    }
+    .side-note.left { left: 28px; top: 150px; }
+    .side-note.right { right: 28px; top: 165px; }
+    .side-note strong { display: block; font-size: 13px; margin: 6px 0 4px; }
+    .side-note span { color: var(--muted); font-size: 11px; line-height: 1.4; display: block; }
 
-  const rulesSheet = ss.getSheetByName(RULES_SHEET_NAME);
-  if (!rulesSheet) return targets;
+    /* Center Stage: Orbiting Books Around IDN Logo */
+    .orbit-stage {
+      position: relative;
+      width: min(760px, 100%);
+      height: 410px;
+      margin: 12px auto 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .orbit-ring {
+      position: absolute;
+      width: 390px;
+      height: 390px;
+      border-radius: 50%;
+      border: 1px dashed rgba(0, 91, 181, 0.22);
+      animation: spinOrbit 34s linear infinite;
+    }
+    @keyframes spinOrbit {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
 
-  const data = rulesSheet.getDataRange().getValues();
-  for (let r = 0; r < data.length; r++) {
-    const colA = String(data[r][0] || "").trim();
-    const colB = Number(data[r][1]);
-    const weekMatch = colA.match(/^(?:pekan|minggu|week)?\s*(\d{1,2})$/i);
-    if (weekMatch && !isNaN(colB) && colB >= 0) {
-      const weekNum = Number(weekMatch[1]);
-      if (weekNum >= 1 && weekNum <= MAX_WEEKS) {
-        targets[weekNum] = colB;
+    .orbit-item {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform-origin: 0 0;
+    }
+    .orbit-item.b1 { animation: revolve1 28s linear infinite; }
+    .orbit-item.b2 { animation: revolve2 28s linear infinite; }
+    .orbit-item.b3 { animation: revolve3 28s linear infinite; }
+    .orbit-item.b4 { animation: revolve4 28s linear infinite; }
+
+    @keyframes revolve1 {
+      from { transform: rotate(0deg) translateX(215px) rotate(0deg); }
+      to   { transform: rotate(360deg) translateX(215px) rotate(-360deg); }
+    }
+    @keyframes revolve2 {
+      from { transform: rotate(90deg) translateX(215px) rotate(-90deg); }
+      to   { transform: rotate(450deg) translateX(215px) rotate(-450deg); }
+    }
+    @keyframes revolve3 {
+      from { transform: rotate(180deg) translateX(215px) rotate(-180deg); }
+      to   { transform: rotate(540deg) translateX(215px) rotate(-540deg); }
+    }
+    @keyframes revolve4 {
+      from { transform: rotate(270deg) translateX(215px) rotate(-270deg); }
+      to   { transform: rotate(630deg) translateX(215px) rotate(-630deg); }
+    }
+
+    .book-card {
+      width: 118px;
+      margin-left: -59px;
+      margin-top: -38px;
+      background: #fff;
+      border: 1px solid rgba(0,0,0,0.08);
+      border-left: 6px solid var(--idn-blue);
+      border-radius: 12px;
+      padding: 10px 11px;
+      box-shadow: 0 10px 24px rgba(17,19,21,0.08);
+      text-align: left;
+    }
+    .book-card.alt { border-left-color: var(--idn-navy); }
+    .book-card .tag {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--idn-navy);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .book-card .title {
+      font-size: 12px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    .book-card .meta {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Center IDN Logo Emblem */
+    .center-emblem {
+      position: relative;
+      z-index: 3;
+      width: 176px;
+      height: 176px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 25%, #ffffff 0%, #eef5fc 100%);
+      border: 1px solid rgba(0, 91, 181, 0.16);
+      box-shadow: 0 18px 40px rgba(0, 91, 181, 0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      text-align: center;
+    }
+    .emblem-sub {
+      margin-top: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--idn-navy);
+    }
+
+    .bottom-stat {
+      max-width: 1200px;
+      margin: 8px auto 0;
+      padding: 0 28px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .bottom-stat strong { color: var(--ink); display: block; font-size: 13px; margin-bottom: 4px; }
+
+    /* Workspace Container for Form & Dashboard */
+    .workspace {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 12px 28px 60px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 22px;
+      margin-bottom: 16px;
+    }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+    label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--muted); }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 14px;
+      background: #fff;
+      color: var(--ink);
+    }
+    .alert { margin-top: 14px; padding: 12px 14px; border-radius: 10px; font-size: 13px; display: none; }
+    .alert.ok { display: block; background: var(--green-bg); color: var(--green-fg); }
+    .alert.err { display: block; background: var(--red-bg); color: var(--red-fg); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--bg); }
+    .kpi-label { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+
+    .filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .filters > div { min-width: 150px; flex: 1; }
+
+    .class-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .class-box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg); }
+    .class-box strong { font-size: 13px; }
+    .class-box div { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+    .table-wrap { max-height: 440px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { background: #f3f4f6; font-weight: 700; position: sticky; top: 0; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .badge.aman { background: var(--green-bg); color: var(--green-fg); }
+    .badge.kuning { background: var(--yellow-bg); color: var(--yellow-fg); }
+    .badge.merah { background: var(--red-bg); color: var(--red-fg); }
+
+    @media (max-width: 860px) {
+      .side-note { display: none; }
+      .orbit-stage { height: 340px; }
+      .orbit-ring { width: 290px; height: 290px; }
+      @keyframes revolve1 { from { transform: rotate(0deg) translateX(155px) rotate(0deg); } to { transform: rotate(360deg) translateX(155px) rotate(-360deg); } }
+      @keyframes revolve2 { from { transform: rotate(90deg) translateX(155px) rotate(-90deg); } to { transform: rotate(450deg) translateX(155px) rotate(-450deg); } }
+      @keyframes revolve3 { from { transform: rotate(180deg) translateX(155px) rotate(-180deg); } to { transform: rotate(540deg) translateX(155px) rotate(-540deg); } }
+      @keyframes revolve4 { from { transform: rotate(270deg) translateX(155px) rotate(-270deg); } to { transform: rotate(630deg) translateX(155px) rotate(-630deg); } }
+      .book-card { width: 98px; margin-left: -49px; margin-top: -32px; padding: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" onclick="showView('home')">
+      <span class="brand-dot"></span>
+      <span>IDN Book</span>
+    </div>
+    <nav class="nav-links">
+      <button id="nav-home" class="active" onclick="showView('home')">Beranda</button>
+      <button id="nav-input" onclick="showView('input')">Setor Halaman</button>
+      <button id="nav-dash" onclick="showView('dash')">Rekap Progres</button>
+    </nav>
+    <button class="nav-cta" onclick="showView('input')">Isi Progres ↗</button>
+  </header>
+
+  <!-- VIEW 1: BERANDA (EDITORIAL + ORBIT BUKU & LOGO IDN) -->
+  <section id="view-home" class="view active">
+    <div class="hero">
+      <div class="side-note left">
+        <div>📖</div>
+        <strong>Target per pekan</strong>
+        <span>Catat halaman mingguan sesuai target kelas 7–11.</span>
+      </div>
+
+      <div class="side-note right">
+        <div>✅</div>
+        <strong>Rekap terpusat</strong>
+        <span>Pantau 150+ buku siswi tanpa ribet cek satu per satu.</span>
+      </div>
+
+      <div class="hero-copy">
+        <h1 class="hero-title">100 halaman karya,<br><em>tumbuh tiap pekan.</em></h1>
+        <p class="hero-sub">
+          Program menulis buku IDN Book untuk jenjang SMP &amp; SMK—setor progres mingguan siswi dan pantau capaian target dalam satu ruang.
+        </p>
+        <div class="hero-actions">
+          <button class="btn-dark" onclick="showView('input')">Mulai setor halaman →</button>
+          <button class="btn-light" onclick="showView('dash')">Lihat rekap kelas</button>
+        </div>
+      </div>
+
+      <div class="orbit-stage">
+        <div class="orbit-ring"></div>
+
+        <div class="orbit-item b1">
+          <div class="book-card">
+            <div class="tag">Pekan Ini</div>
+            <div class="title">Bab &amp; Draf</div>
+            <div class="meta">Progres mingguan</div>
+          </div>
+        </div>
+
+        <div class="orbit-item b2">
+          <div class="book-card alt">
+            <div class="tag">Target</div>
+            <div class="title">100 Halaman</div>
+            <div class="meta">Kelas 7 – 11</div>
+          </div>
+        </div>
+
+        <div class="orbit-item b3">
+          <div class="book-card">
+            <div class="tag">Review</div>
+            <div class="title">Cek &amp; Revisi</div>
+            <div class="meta">Catatan pembimbing</div>
+          </div>
+        </div>
+
+        <div class="orbit-item b4">
+          <div class="book-card alt">
+            <div class="tag">Capaian</div>
+            <div class="title">Siap Terbit</div>
+            <div class="meta">IDN Boarding School</div>
+          </div>
+        </div>
+
+        <!-- Logo IDN di Tengah Menggantikan Tokoh -->
+        <div class="center-emblem">
+          <svg width="112" height="58" viewBox="0 0 240 120" xmlns="http://www.w3.org/2000/svg" aria-label="Logo IDN Boarding School">
+            <!-- Aksen biru tua di kiri atas -->
+            <path d="M18 14 H42 C52 14 60 22 60 32 V48 C43 52 29 61 18 74 Z" fill="#005bb5"/>
+            <!-- Lengkungan 'idn' biru muda -->
+            <path d="M18 84 C26 56 54 40 84 40 L94 12 H116 V44 C126 35 140 31 154 31 C182 31 200 50 200 78 V106 H176 V78 C176 62 166 53 151 53 C135 53 124 63 124 80 V106 H100 V66 C82 66 68 75 62 90 C56 105 42 110 28 108 C20 107 15 101 18 84 Z" fill="#7ab2ee"/>
+            <circle cx="74" cy="84" r="13" fill="#eef5fc"/>
+          </svg>
+          <div class="emblem-sub">IDN BOOK • 26/27</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-stat">
+      <strong>Program Literasi &amp; Karya Tulis Siswi</strong>
+      SMP (7A, 7B, 8A, 8B, 9A, 9B) &amp; SMK (10 RPL, 10 DKV, 11 RPL, 11 DKV)
+    </div>
+  </section>
+
+  <!-- VIEW 2: FORM INPUT SISWI -->
+  <section id="view-input" class="view">
+    <div class="workspace">
+      <div class="card">
+        <h2 style="margin:0 0 6px; font-family:'Newsreader',serif; font-weight:500; font-size:28px;">Setor Progres Halaman Mingguan</h2>
+        <p style="margin:0 0 18px; font-size:13px; color:var(--muted);">Pilih kelas dan namamu, lalu masukkan total halaman yang sudah selesai dikerjakan.</p>
+
+        <form id="progressForm" onsubmit="handleFormSubmit(event)">
+          <div class="form-grid">
+            <div>
+              <label for="kelas">Kelas</label>
+              <select id="kelas" required onchange="populateStudents()">
+                <option value="">-- Pilih Kelas --</option>
+                <option value="7A">7A</option><option value="7B">7B</option>
+                <option value="8A">8A</option><option value="8B">8B</option>
+                <option value="9A">9A</option><option value="9B">9B</option>
+                <option value="10 RPL">10 RPL</option><option value="10 DKV">10 DKV</option>
+                <option value="11 RPL">11 RPL</option><option value="11 DKV">11 DKV</option>
+              </select>
+            </div>
+            <div>
+              <label for="nama">Nama Siswi</label>
+              <select id="nama" required>
+                <option value="">-- Pilih Kelas terlebih dahulu --</option>
+              </select>
+            </div>
+            <div>
+              <label for="pekan">Pekan Ke-</label>
+              <input type="number" id="pekan" min="1" max="40" value="1" required />
+            </div>
+            <div>
+              <label for="halaman">Total Halaman Selesai (0–100)</label>
+              <input type="number" id="halaman" min="0" max="100" placeholder="Contoh: 15" required />
+            </div>
+          </div>
+
+          <div class="form-grid" style="margin-top:14px;">
+            <div>
+              <label for="linkDokumen">Link Buku (Docs / Figma / Drive)</label>
+              <input type="url" id="linkDokumen" placeholder="https://..." />
+            </div>
+            <div>
+              <label for="catatan">Catatan Bab / Progres</label>
+              <input type="text" id="catatan" placeholder="Contoh: Selesai Bab 1" />
+            </div>
+          </div>
+
+          <div style="margin-top:18px; display:flex; gap:10px; align-items:center;">
+            <button type="submit" id="btnSubmit" class="btn-dark">Kirim Progres</button>
+            <button type="button" class="btn-light" onclick="showView('home')">Kembali ke Beranda</button>
+          </div>
+          <div id="formAlert" class="alert"></div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: REKAP DASHBOARD -->
+  <section id="view-dash" class="view">
+    <div class="workspace">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <h2 style="margin:0; font-family:'Newsreader',serif; font-weight:500; font-size:28px;">Rekap Capaian IDN Book</h2>
+          <button class="btn-light" onclick="showView('home')">Kembali ke Beranda</button>
+        </div>
+
+        <div class="filters">
+          <div>
+            <label for="dashWeek">Pekan Acuan</label>
+            <input type="number" id="dashWeek" min="1" max="40" value="1" onchange="loadDashboard()" />
+          </div>
+          <div>
+            <label for="filterJenjang">Jenjang</label>
+            <select id="filterJenjang" onchange="renderStudentTable()">
+              <option value="ALL">Semua Jenjang</option>
+              <option value="SMP">SMP (Kelas 7–9)</option>
+              <option value="SMK">SMK (Kelas 10–11)</option>
+            </select>
+          </div>
+          <div>
+            <label for="filterKelas">Kelas</label>
+            <select id="filterKelas" onchange="renderStudentTable()">
+              <option value="ALL">Semua Kelas</option>
+              <option value="7A">7A</option><option value="7B">7B</option>
+              <option value="8A">8A</option><option value="8B">8B</option>
+              <option value="9A">9A</option><option value="9B">9B</option>
+              <option value="10 RPL">10 RPL</option><option value="10 DKV">10 DKV</option>
+              <option value="11 RPL">11 RPL</option><option value="11 DKV">11 DKV</option>
+            </select>
+          </div>
+          <div>
+            <label for="filterStatus">Status</label>
+            <select id="filterStatus" onchange="renderStudentTable()">
+              <option value="ALL">Semua Status</option>
+              <option value="merah">Zona Merah</option>
+              <option value="kuning">Perlu Dikejar</option>
+              <option value="aman">Aman</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-label">Target Pekan Ini</div><div class="kpi-val" id="kpiTarget">-</div></div>
+          <div class="kpi"><div class="kpi-label">Total Siswi</div><div class="kpi-val" id="kpiTotal">-</div></div>
+          <div class="kpi"><div class="kpi-label">Aman</div><div class="kpi-val" id="kpiAman" style="color:var(--green-fg);">-</div></div>
+          <div class="kpi"><div class="kpi-label">Zona Merah</div><div class="kpi-val" id="kpiMerah" style="color:var(--red-fg);">-</div></div>
+        </div>
+
+        <div id="classSummaryGrid" class="class-chips">Memuat ringkasan kelas...</div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Kelas</th>
+                <th>Nama Siswi</th>
+                <th>Halaman</th>
+                <th>Target</th>
+                <th>Selisih</th>
+                <th>Lapor Terakhir</th>
+                <th>Status</th>
+                <th>Link</th>
+              </tr>
+            </thead>
+            <tbody id="studentTableBody">
+              <tr><td colspan="8">Memuat data...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    let studentsByClass = {};
+    let dashboardCache = null;
+
+    window.addEventListener("DOMContentLoaded", () => {
+      google.script.run.withSuccessHandler((map) => { studentsByClass = map || {}; }).getStudentsByClass();
+      loadDashboard();
+    });
+
+    function showView(name) {
+      document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+      document.querySelectorAll(".nav-links button").forEach((b) => b.classList.remove("active"));
+      document.getElementById("view-" + name).classList.add("active");
+      const navBtn = document.getElementById("nav-" + name);
+      if (navBtn) navBtn.classList.add("active");
+      if (name === "dash") loadDashboard();
+    }
+
+    function populateStudents() {
+      const kelas = document.getElementById("kelas").value;
+      const namaSelect = document.getElementById("nama");
+      namaSelect.innerHTML = "";
+      if (!kelas) {
+        namaSelect.innerHTML = '<option value="">-- Pilih Kelas terlebih dahulu --</option>';
+        return;
       }
-    }
-  }
-  return targets;
-}
-
-/**
- * Mencari kolom awal data mingguan pada tab kelas (menghindari kolom No/Nama/Judul/Link).
- */
-function detectWeekStartColumn(sheet) {
-  const lastCol = Math.max(sheet.getLastColumn(), 10);
-  const scanRows = Math.min(sheet.getLastRow() || 6, 8);
-  const headers = sheet.getRange(1, 1, scanRows, lastCol).getValues();
-
-  for (let r = 0; r < headers.length; r++) {
-    for (let c = 0; c < headers[r].length; c++) {
-      const cell = String(headers[r][c] || "").trim();
-      if (/^(?:pekan|minggu|w)\s*1$/i.test(cell) || cell === "1") {
-        return c + 1;
+      const list = studentsByClass[kelas] || [];
+      if (!list.length) {
+        namaSelect.innerHTML = '<option value="">(Nama siswi belum terbaca di tab ' + kelas + ')</option>';
+        return;
       }
-    }
-  }
-  // Default aman setelah kolom identitas/judul/link
-  return 6;
-}
-
-/**
- * Mengambil daftar kelas dan nama siswi untuk dropdown dinamis di form.
- */
-function getStudentsByClass() {
-  const ss = getSpreadsheet();
-  const map = {};
-
-  CLASS_SHEETS.forEach((className) => {
-    const sheet = ss.getSheetByName(className);
-    if (!sheet) {
-      map[className] = [];
-      return;
-    }
-    const lastRow = sheet.getLastRow();
-    const names = [];
-    if (lastRow >= 2) {
-      const weekStartCol = detectWeekStartColumn(sheet);
-      const nameCol = Math.min(2, Math.max(1, weekStartCol - 1));
-      const vals = sheet.getRange(2, nameCol, lastRow - 1, 1).getValues();
-      vals.forEach((row) => {
-        const name = String(row[0] || "").trim();
-        if (name && !/^(nama|no|total|target|rata)/i.test(name)) {
-          names.push(name);
-        }
+      namaSelect.innerHTML = '<option value="">-- Pilih Nama Siswi --</option>';
+      list.forEach((n) => {
+        const opt = document.createElement("option");
+        opt.value = n;
+        opt.textContent = n;
+        namaSelect.appendChild(opt);
       });
     }
-    map[className] = names;
-  });
 
-  return map;
-}
+    function handleFormSubmit(e) {
+      e.preventDefault();
+      const btn = document.getElementById("btnSubmit");
+      const box = document.getElementById("formAlert");
+      box.className = "alert";
+      box.style.display = "none";
 
-/**
- * Menyimpan input progres mingguan siswi ke tab Log & memperbarui sel pekan di tab kelas.
- */
-function submitProgress(payload) {
-  const kelas = String(payload.kelas || "").trim();
-  const nama = String(payload.nama || "").trim();
-  const pekan = Number(payload.pekan);
-  const halaman = Number(payload.halaman);
-  const linkDokumen = String(payload.linkDokumen || "").trim();
-  const catatan = String(payload.catatan || "").trim();
+      const payload = {
+        kelas: document.getElementById("kelas").value,
+        nama: document.getElementById("nama").value,
+        pekan: document.getElementById("pekan").value,
+        halaman: document.getElementById("halaman").value,
+        linkDokumen: document.getElementById("linkDokumen").value,
+        catatan: document.getElementById("catatan").value
+      };
 
-  if (!kelas || !nama || isNaN(pekan) || pekan < 1 || pekan > MAX_WEEKS || isNaN(halaman) || halaman < 0 || halaman > TARGET_BOOK_PAGES) {
-    throw new Error("Data input belum lengkap atau di luar rentang valid (Pekan 1-40, Halaman 0-100).");
-  }
+      btn.disabled = true;
+      btn.textContent = "Mengirim...";
 
-  const ss = getSpreadsheet();
-  const logSheet = ensureLogSheet(ss);
-  const now = new Date();
-
-  logSheet.appendRow([
-    now,
-    kelas,
-    nama,
-    pekan,
-    halaman,
-    linkDokumen,
-    catatan
-  ]);
-
-  const classSheet = ss.getSheetByName(kelas);
-  let updatedClassSheet = false;
-
-  if (classSheet && classSheet.getLastRow() >= 2) {
-    const lastRow = classSheet.getLastRow();
-    const weekStartCol = detectWeekStartColumn(classSheet);
-    const nameCol = Math.min(2, Math.max(1, weekStartCol - 1));
-    const names = classSheet.getRange(2, nameCol, lastRow - 1, 1).getValues();
-
-    let targetRow = -1;
-    for (let i = 0; i < names.length; i++) {
-      if (String(names[i][0] || "").trim().toLowerCase() === nama.toLowerCase()) {
-        targetRow = i + 2;
-        break;
-      }
+      google.script.run
+        .withSuccessHandler((res) => {
+          btn.disabled = false;
+          btn.textContent = "Kirim Progres";
+          const selisihText = res.selisih >= 0 ? "+" + res.selisih : res.selisih;
+          box.className = "alert ok";
+          box.style.display = "block";
+          box.textContent = "Tersimpan! " + res.nama + " (" + res.kelas + ") — Pekan " + res.pekan + ": " + res.halaman + " hal (Target " + res.targetPekan + " hal, selisih " + selisihText + ").";
+          document.getElementById("halaman").value = "";
+          document.getElementById("catatan").value = "";
+        })
+        .withFailureHandler((err) => {
+          btn.disabled = false;
+          btn.textContent = "Kirim Progres";
+          box.className = "alert err";
+          box.style.display = "block";
+          box.textContent = "Gagal mengirim: " + (err && err.message ? err.message : err);
+        })
+        .submitProgress(payload);
     }
 
-    if (targetRow !== -1) {
-      const targetCol = weekStartCol + (pekan - 1);
-      if (targetCol > classSheet.getMaxColumns()) {
-        classSheet.insertColumnsAfter(classSheet.getMaxColumns(), targetCol - classSheet.getMaxColumns());
-      }
-      classSheet.getRange(targetRow, targetCol).setValue(halaman);
-      updatedClassSheet = true;
+    function loadDashboard() {
+      const week = Number(document.getElementById("dashWeek").value) || 1;
+      document.getElementById("studentTableBody").innerHTML = '<tr><td colspan="8">Memuat data...</td></tr>';
+
+      google.script.run
+        .withSuccessHandler((data) => {
+          dashboardCache = data;
+          document.getElementById("kpiTarget").textContent = data.targetHalaman + " hal";
+          document.getElementById("kpiTotal").textContent = data.kpis.totalSiswi;
+          document.getElementById("kpiAman").textContent = data.kpis.totalAman;
+          document.getElementById("kpiMerah").textContent = data.kpis.totalMerah;
+
+          const grid = document.getElementById("classSummaryGrid");
+          grid.innerHTML = "";
+          (data.classSummary || []).forEach((c) => {
+            const box = document.createElement("div");
+            box.className = "class-box";
+            box.innerHTML = "<strong>" + c.kelas + "</strong> (" + c.totalSiswi + ")<div>Aman: " + c.aman + " • Merah: " + c.zonaMerah + "</div><div>Rata-rata: " + c.rataHalaman + " hal</div>";
+            grid.appendChild(box);
+          });
+
+          renderStudentTable();
+        })
+        .withFailureHandler((err) => {
+          document.getElementById("studentTableBody").innerHTML = '<tr><td colspan="8">Error: ' + (err && err.message ? err.message : err) + '</td></tr>';
+        })
+        .getDashboardData(week);
     }
-  }
 
-  const targets = getWeekTargets(ss);
-  const targetPekan = targets[pekan];
-  const selisih = halaman - targetPekan;
+    function renderStudentTable() {
+      if (!dashboardCache) return;
+      const jenjang = document.getElementById("filterJenjang").value;
+      const kelas = document.getElementById("filterKelas").value;
+      const status = document.getElementById("filterStatus").value;
 
-  return {
-    ok: true,
-    nama,
-    kelas,
-    pekan,
-    halaman,
-    targetPekan,
-    selisih,
-    updatedClassSheet,
-    timestamp: Utilities.formatDate(now, Session.getScriptTimeZone() || "Asia/Jakarta", "dd/MM/yyyy HH:mm")
-  };
-}
+      const filtered = (dashboardCache.students || []).filter((s) => {
+        if (jenjang !== "ALL" && s.jenjang !== jenjang) return false;
+        if (kelas !== "ALL" && s.kelas !== kelas) return false;
+        if (status !== "ALL" && s.statusKey !== status) return false;
+        return true;
+      });
 
-/**
- * Mengambil data rekap seluruh kelas untuk halaman Dashboard Monitoring.
- */
-function getDashboardData(activeWeek) {
-  const ss = getSpreadsheet();
-  const targets = getWeekTargets(ss);
-  const weekNum = Math.min(MAX_WEEKS, Math.max(1, Number(activeWeek) || 1));
-  const currentTarget = targets[weekNum];
+      const tbody = document.getElementById("studentTableBody");
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="8">Tidak ada data sesuai filter.</td></tr>';
+        return;
+      }
 
-  const students = [];
-  const classSummary = {};
-
-  CLASS_SHEETS.forEach((className) => {
-    const jenjang = className.startsWith("7") || className.startsWith("8") || className.startsWith("9")
-      ? "SMP"
-      : "SMK";
-
-    classSummary[className] = {
-      kelas: className,
-Ini rencana saya. Kabari saya jika ada perubahan.
-
-http://googleusercontent.com/action_card_content/93d6deda-be75-46a0-9626-452ee536c380
+      tbody.innerHTML = "";
+      filtered.forEach((s) => {
+        const tr = document.createElement("tr");
+        const selisihStr = s.selisih > 0 ? "+" + s.selisih : String(s.selisih);
+        const linkHtml = s.link ? '<a href="' + s.link + '" target="_blank">Buka</a>' : "-";
+        tr.innerHTML =
+          "<td>" + s.kelas + "</td>" +
+          "<td>" + s.nama + "</td>" +
+          "<td><strong>" + s.halaman + "</strong></td>" +
+          "<td>" + s.target + "</td>" +
+          "<td>" + selisihStr + "</td>" +
+          "<td>" + s.pekanTerakhir + "</td>" +
+          '<td><span class="badge ' + s.statusKey + '">' + s.statusLabel + "</span></td>" +
+          "<td>" + linkHtml + "</td>";
+        tbody.appendChild(tr);
+      });
+    }
+  </script>
+</body>
+</html>
